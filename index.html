@@ -81,6 +81,8 @@ canvas{display:block}
 .dock h2{font-weight:800;font-size:clamp(22px,2vw,30px);display:flex;justify-content:space-between;align-items:baseline;gap:14px}
 .dock h2 small{font-size:14px;font-weight:400;color:var(--ink-3)}
 .dock p{color:var(--ink-2);font-size:15px;line-height:1.8;margin-top:10px;max-width:46ch}
+.dock p.fx{display:block!important;margin-top:8px}
+.dock p.fx b{color:#fff;font-size:18px}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
 .stats>*{text-align:right}
 .stats b{display:block;font-weight:700;font-size:24px}
@@ -374,6 +376,17 @@ function palm(x,z,s=1){ const g=new THREE.Group(); g.position.set(x,0,z); g.scal
 [-40,40].forEach(x=>palm(x,22.4,.95+rnd()*.15));
 palm(-19.5,-18,.9); palm(19.5,-18,.95);
 
+/* traffic on the 20 m street */
+const cars=[]; const carCols=[0xf1f1ee,0x2a2d31,0x8b9096,0xd9d4c8,0x16202c];
+function makeCar(c){ const g=new THREE.Group(); const body=std({color:c,roughness:.35,metalness:.55});
+  B(g,4.5,.75,1.85,0,.32,0,body); B(g,2.5,.62,1.7,-.25,1.07,0,std({color:0x1a2026,roughness:.08,metalness:.6}));
+  [[1.45,.82],[-1.45,.82],[1.45,-.82],[-1.45,-.82]].forEach(([x,z])=>{ const w=new THREE.Mesh(new THREE.CylinderGeometry(.34,.34,.22,14),std({color:0x111214,roughness:.8})); w.rotation.x=Math.PI/2; w.position.set(x,.34,z); g.add(w); });
+  const hl=new THREE.MeshStandardMaterial({color:0xfffbe8,emissive:0xfff3c8,emissiveIntensity:0}); [.6,-.6].forEach(z=>B(g,.06,.14,.36,2.26,.7,z,hl,false));
+  const tl=new THREE.MeshStandardMaterial({color:0x8a1010,emissive:0xff2a1a,emissiveIntensity:0}); [.65,-.65].forEach(z=>B(g,.06,.12,.3,-2.26,.72,z,tl,false));
+  g.userData.lights=[hl,tl]; env.add(g); return g; }
+for(let i=0;i<6;i++){ const dir=i%2?1:-1, c=makeCar(carCols[i%carCols.length]); c.rotation.y=dir>0?0:Math.PI; c.position.set(-160+i*55+rnd()*20,0,dir>0?33.2:27.6); cars.push({c,dir,v:9+rnd()*5}); }
+function stepCars(dt){ cars.forEach(o=>{ o.c.position.x+=o.dir*o.v*dt; if(o.c.position.x>190) o.c.position.x=-190; if(o.c.position.x<-190) o.c.position.x=190; }); }
+
 /* lights */
 const hemi=new THREE.HemisphereLight(0xdfe9f5,0xb8a68a,.75); scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xfff1dc,2.1); sun.position.set(-55,70,60); sun.castShadow=true;
@@ -498,16 +511,16 @@ for(let l=1;l<=4;l++){
 
 /* floor plans inside each level (real drawings) */
 const loader=new THREE.TextureLoader();
-const planTex={}; ['typical','annex','ground'].forEach(n=>{ planTex[n]=loader.load(IMG+'tex-'+n+'.jpg',t=>{t.encoding=THREE.sRGBEncoding;t.anisotropy=8;progress();}); });
+const planTex={}; const MAXANI=renderer.capabilities.getMaxAnisotropy(); ['typical','annex','ground'].forEach(n=>{ planTex[n]=loader.load(IMG+'tex-'+n+(n==='typical'?'-hd':'')+'.jpg',t=>{t.encoding=THREE.sRGBEncoding;t.anisotropy=MAXANI;t.needsUpdate=true;progress();}); });
 const tileGeo=new THREE.PlaneGeometry(1,1);
 function addPlan(L,kind){
   const w=kind==='ground'?35:31, d=kind==='ground'?40:33.66, z=kind==='ground'?.375:0;
   const mat=new THREE.MeshStandardMaterial({map:planTex[kind],color:0xd4cdc2,roughness:.9,envMapIntensity:.2,transparent:true,opacity:0});
-  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,d),mat); m.rotation.x=-Math.PI/2; m.position.set(0,kind==='ground'?.05:.34,z); m.receiveShadow=true; L.plan.add(m); L.planMat=mat;
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,d),mat); m.rotation.x=-Math.PI/2; m.position.set(0,kind==='ground'?.05:.34,z); m.receiveShadow=true; m.renderOrder=1; L.plan.add(m); L.planMat=mat;
   L.tiles=[];
   if(kind==='ground') return;
   'ABCDEF'.split('').forEach(u=>{ const r=unitRect(u); const tm=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0,depthWrite:false});
-    const t=new THREE.Mesh(tileGeo,tm); t.rotation.x=-Math.PI/2; t.scale.set(r.x1-r.x0-.3,r.z1-r.z0-.3,1); t.position.set(r.cx,.38,(r.z0+r.z1)/2); t.userData.u=u; L.plan.add(t); L.tiles.push(t); });
+    const t=new THREE.Mesh(tileGeo,tm); t.rotation.x=-Math.PI/2; t.scale.set(r.x1-r.x0-.3,r.z1-r.z0-.3,1); t.position.set(r.cx,.42,(r.z0+r.z1)/2); t.renderOrder=3; t.userData.u=u; L.plan.add(t); L.tiles.push(t); });
 }
 for(let l=1;l<=4;l++) addPlan(levels[l],'typical'); addPlan(levels[5],'annex'); addPlan(levels[0],'ground');
 
@@ -589,12 +602,12 @@ function applyMode(){
     sun.color.set(0x8fa8d6); sun.intensity=.28; sun.position.set(40,80,-30); renderer.toneMappingExposure=1.05;
     upLights.forEach(l=>l.intensity=1.1);
     MAT.winLit.emissiveIntensity=1.1; MAT.winDark.emissiveIntensity=.04; MAT.shop.emissiveIntensity=.5; MAT.shopIn.emissiveIntensity=.9; MAT.lamp.emissiveIntensity=3; MAT.down.emissiveIntensity=2.4;
-    lamps.forEach(l=>l.intensity=2.2); underLights.forEach(l=>l.intensity=1.6);
+    lamps.forEach(l=>l.intensity=2.2); underLights.forEach(l=>l.intensity=1.6); cars.forEach(o=>{ o.c.userData.lights[0].emissiveIntensity=4; o.c.userData.lights[1].emissiveIntensity=3; });
   } else { u.top.value.set(0x6f9fd0); u.mid.value.set(0xd3e1ec); u.bot.value.set(0xd9cfbf);
     scene.fog=new THREE.Fog(0xc9d9e8,280,760); hemi.color.set(0xdfe9f5); hemi.groundColor.set(0xb8a68a); hemi.intensity=.12;
     sun.color.set(0xfff1e0); sun.intensity=1.7; sun.position.set(-50,64,72); renderer.toneMappingExposure=.74; upLights.forEach(l=>l.intensity=0);
     MAT.winLit.emissiveIntensity=0; MAT.winDark.emissiveIntensity=0; MAT.shop.emissiveIntensity=0; MAT.shopIn.emissiveIntensity=.12; MAT.lamp.emissiveIntensity=0; MAT.down.emissiveIntensity=.3;
-    lamps.forEach(l=>l.intensity=0); underLights.forEach(l=>l.intensity=0); }
+    lamps.forEach(l=>l.intensity=0); underLights.forEach(l=>l.intensity=0); cars.forEach(o=>{ o.c.userData.lights[0].emissiveIntensity=0; o.c.userData.lights[1].emissiveIntensity=.4; }); }
   $('#night').setAttribute('aria-pressed',night);
   rebuildEnv(night);
 }
@@ -606,15 +619,17 @@ function tween(dur,fn,e=ease.io,delay=0){ return new Promise(res=>tweens.push({t
 function stepTweens(now){ for(let i=tweens.length-1;i>=0;i--){ const tw=tweens[i]; const k=Math.min(1,Math.max(0,(now-tw.t0)/tw.dur)); if(now<tw.t0) continue; tw.fn(tw.e(k)); if(k>=1){ tweens.splice(i,1); tw.res(); } } }
 let camBusy=false;
 function flyTo(pos,target,dur=1500){ camBusy=true; controls.enabled=false;
-  const p0=camera.position.clone(), t0=controls.target.clone(), p1=new THREE.Vector3(...pos), t1=new THREE.Vector3(...target);
-  return tween(dur,k=>{ camera.position.lerpVectors(p0,p1,k); controls.target.lerpVectors(t0,t1,k); }).then(()=>{ camBusy=false; controls.enabled=true; }); }
+  const id=++camSeq, p0=camera.position.clone(), t0=controls.target.clone(), p1=new THREE.Vector3(...pos), t1=new THREE.Vector3(...target);
+  return tween(dur,k=>{ if(id!==camSeq) return; camera.position.lerpVectors(p0,p1,k); controls.target.lerpVectors(t0,t1,k); }).then(()=>{ if(id===camSeq){ camBusy=false; controls.enabled=true; } }); }
+let camSeq=0;
 
 /* ================= open / close levels ================= */
 let open=null, selected=null, view='building';
 function setLevelVisual(L,off,squash){ L.off=off; L.squash=squash; L.g.position.y=L.y0+off; L.g.scale.y=squash; L.plan.position.y=L.y0+off; }
 async function openLevel(l){
   if(open===l) return;
-  selected=null; closeSheet(); hideTip(); exitPhoto();
+  selected=null; closeSheet(); hideTip(); exitPhoto(); focusU=null; setFrame(null); controls.minDistance=14;
+  levels.forEach(L=>L.tiles&&L.tiles.forEach(t=>{ t.material.opacity=0; t.material.color.set(0xffffff); }));
   const prev=open; open=l; renderUI();
   levels.forEach(L=>{
     const above=L.l>l, from=L.off, fromS=L.squash;
@@ -628,7 +643,7 @@ async function openLevel(l){
 }
 async function closeLevel(){
   if(open===null) return;
-  open=null; selected=null; closeSheet(); renderUI();
+  open=null; selected=null; focusU=null; setFrame(null); controls.minDistance=14; closeSheet(); renderUI();
   levels.forEach(L=>{ const from=L.off, fromS=L.squash; L.g.visible=true; L.g.traverse(m=>{ if(m.userData.solid) m.visible=true; });
     tween(1000,k=>{ setLevelVisual(L,from*(1-k),fromS+(1-fromS)*k); if(L.planMat) L.planMat.opacity=Math.max(0,L.planMat.opacity-(k*.2)); if(k>=1) L.plan.visible=false; },ease.out,(6-L.l)*70); });
   await flyTo(OVER.pos,OVER.target,1400);
@@ -657,9 +672,38 @@ function placePins(){ if(!pins.length) return; const L=levels[open]; const yb=L.
 
 /* ================= unit selection + hover ================= */
 let hoverU=null;
-function hoverUnit(u){ hoverU=u; if(open===null||open===0) return; levels[open].tiles.forEach(t=>{ const on=t.userData.u===u, sel=t.userData.u===selected; t.material.color.set(sel?0xCEC0B2:0xffffff); t.material.opacity=sel?.42:on?.22:0; });
+function hoverUnit(u){ hoverU=u; if(open===null||open===0) return; if(focusU){ levels[open].tiles.forEach(t=>{ const me=t.userData.u===focusU; t.material.color.set(me?0xffffff:0x0d2440); t.material.opacity=me?0:(t.userData.u===u?.38:.62); }); return; } levels[open].tiles.forEach(t=>{ const on=t.userData.u===u, sel=t.userData.u===selected; t.material.color.set(sel?0xCEC0B2:0xffffff); t.material.opacity=sel?.42:on?.22:0; });
   $$('.pin').forEach(p=>p.classList.toggle('hot',p.dataset.u===u)); $$('.list button').forEach(b=>b.classList.toggle('hot',b.dataset.u===u)); }
-function selectUnit(u){ selected=u; hoverUnit(u); $$('.pin').forEach(p=>p.classList.toggle('sel',p.dataset.u===u)); if(open===5) openAnnex(u); else openHome(u); }
+let focusU=null;
+const ORDER='ABCDEF'.split('');
+const frameMat=new THREE.MeshBasicMaterial({color:0xE8B86A,transparent:true,opacity:.95,depthWrite:false,depthTest:false});
+const frameG=new THREE.Group(); frameG.visible=false; scene.add(frameG);
+function setFrame(u){
+  frameG.clear(); if(!u){ frameG.visible=false; return; }
+  const r=unitRect(u), w=r.x1-r.x0, d=r.z1-r.z0, t=.34, y=.7, cz=(r.z0+r.z1)/2;
+  [[w+t,t,r.cx,r.z0],[w+t,t,r.cx,r.z1]].forEach(([a,b,x,z])=>{ const m=new THREE.Mesh(BOX,frameMat); m.renderOrder=5; m.scale.set(a,.05,b); m.position.set(x,y,z); frameG.add(m); });
+  [[t,d,r.x0,cz],[t,d,r.x1,cz]].forEach(([a,b,x,z])=>{ const m=new THREE.Mesh(BOX,frameMat); m.renderOrder=5; m.scale.set(a,.05,b); m.position.set(x,y,z); frameG.add(m); });
+  frameG.visible=true;
+}
+function levelCam(l){ const y=base(l), dist=(l===0?78:68)*(mobile?1.25:1), tx=mobile?0:(l===0?11:6); return [[tx-dist*.18, y+dist*.84, dist*.5+3],[tx,y,3]]; }
+async function focusUnit(u){
+  if(open===null||open===0) return;
+  selected=u; focusU=u; closeSheet(); hideTip();
+  const L=levels[open], r=unitRect(u), cz=(r.z0+r.z1)/2, y=L.y0+L.off, tx=mobile?0:3.2;
+  L.tiles.forEach(t=>{ const me=t.userData.u===u; t.material.color.set(me?0xffffff:0x0d2440); t.material.opacity=me?0:.62; });
+  setFrame(u); frameG.position.y=y;
+  renderUI();
+  const h=mobile?20:25;
+  await flyTo([r.cx+tx, y+h, cz+h*.34],[r.cx+tx*.4, y, cz+.3],1300);
+  controls.minDistance=6;
+}
+async function unfocus(){
+  if(!focusU) return; focusU=null; selected=null; setFrame(null); controls.minDistance=14;
+  if(open!==null&&open!==0) levels[open].tiles.forEach(t=>{ t.material.color.set(0xffffff); t.material.opacity=0; });
+  renderUI(); if(open!==null){ const [p,t]=levelCam(open); await flyTo(p,t,1200); }
+}
+function stepUnit(k){ const i=(ORDER.indexOf(focusU)+k+6)%6; focusUnit(ORDER[i]); }
+function selectUnit(u){ hoverUnit(u); focusUnit(u); }
 
 /* ================= sheet ================= */
 const sheet=$('#sheet'); let lastFocus=null;
@@ -693,6 +737,11 @@ function renderUI(){
       <div class="stats"><div><b class="num">30</b><span>وحدة سكنية</span></div><div><b><span class="num">82–165</span><small>م²</small></b><span>مساحات الشقق</span></div><button id="guarBtn"><b><span class="num">25</span><small>سنة</small></b><span>ضمانات تصل إلى</span></button></div>
       <div class="hint"><i>↻</i><span>اسحب للتدوير · مرّر أو اقرص للتكبير · اضغط على الدور لفتحه</span></div>`;
     $('#guarBtn').onclick=openGuar;
+  } else if(focusU){
+    const u=focusU, an=open===5, id=u+open, m2=an?ANNEX[u][0]:M2[u];
+    d.innerHTML=`<h2><span>${an?'ملحق':'شقة'} <span class="num">${id}</span></span><small>نموذج ${u} · ${LNAME(open)}</small></h2>
+      <p class="fx"><b class="num">${m2}</b> م²${an?` + سطح خاص <b class="num">${ANNEX[u][1]}</b> م²`:''} · موقف خاص · كبّر واسحب لتشوف التقسيمة</p>
+      <div class="row"><button class="pill solid" data-pics>الصور والتفاصيل</button><button class="pill ghost" data-prev aria-label="الشقة السابقة">‹ السابقة</button><button class="pill ghost" data-next aria-label="الشقة التالية">التالية ›</button><button class="pill ghost" data-back>رجوع للدور</button></div>`;
   } else if(open===0){
     d.innerHTML=`<h2>الطابق الأرضي<small>المخطط الفعلي</small></h2>
       <div class="list">${GROUND.map((g,i)=>`<button data-g="${i}"><b>${g.k?N(g.k)+' · ':''}${g.name}</b><small>${g.sub}</small></button>`).join('')}</div>
@@ -703,11 +752,14 @@ function renderUI(){
       <div class="list">${units.map(u=>`<button data-u="${u}"><b class="num">${u}${open}</b><small>${open===5?`${N(ANNEX[u][0])} م² + سطح ${N(ANNEX[u][1])}`:`${N(M2[u])} م²`}</small></button>`).join('')}</div>
       <div class="row"><button class="pill ghost" data-close>إغلاق الدور</button>${open<5?`<button class="pill ghost" data-step="${open+1}">الدور الأعلى</button>`:''}${open>1&&open<=5?`<button class="pill ghost" data-step="${open-1}">الدور الأسفل</button>`:''}</div>`;
   }
-  buildPins();
+  buildPins(); if(focusU) $$('.pin').forEach(p=>p.style.display='none');
   if(typeof NEIGH!=='undefined') NEIGH.forEach(m=>m.visible=open===null);
   requestAnimationFrame(()=>{ applyShift(); lastIdx=-1; });
 }
 $('#dock').addEventListener('click',e=>{
+  if(e.target.closest('[data-pics]')){ open===5?openAnnex(focusU):openHome(focusU); return; }
+  if(e.target.closest('[data-prev]')){ stepUnit(-1); return; } if(e.target.closest('[data-next]')){ stepUnit(1); return; }
+  if(e.target.closest('[data-back]')){ unfocus(); return; }
   const u=e.target.closest('[data-u]'); if(u){ selectUnit(u.dataset.u); return; }
   const g=e.target.closest('[data-g]'); if(g){ openGround(+g.dataset.g); return; }
   if(e.target.closest('[data-close]')){ closeLevel(); return; }
@@ -753,7 +805,7 @@ stage.addEventListener('pointermove',e=>{ if(down||mobile||camBusy) return; pick
   else { const u=hitTile(); hoverUnit(u); stage.classList.toggle('over',!!u); hideTip(); }
 });
 stage.addEventListener('pointerleave',()=>{ hideTip(); if(open===null) showOutline(null); });
-addEventListener('keydown',e=>{ if(e.key!=='Escape') return; if(sheet.classList.contains('on')) closeSheet(); else if(open!==null) closeLevel(); });
+addEventListener('keydown',e=>{ if(focusU&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){ stepUnit(e.key==='ArrowLeft'?1:-1); return; } if(e.key!=='Escape') return; if(sheet.classList.contains('on')) closeSheet(); else if(focusU) unfocus(); else if(open!==null) closeLevel(); });
 let idle=0; controls.addEventListener('start',()=>{ idle=0; userSpin=controls.autoRotate; controls.autoRotate=false; });
 let userSpin=true; controls.addEventListener('end',()=>{ idle=0; });
 
@@ -761,7 +813,8 @@ let userSpin=true; controls.addEventListener('end',()=>{ idle=0; });
 let last=performance.now();
 function frame(now){
   const dt=Math.min(.05,(now-last)/1000); last=now;
-  stepTweens(now);
+  stepTweens(now); if(!photoOn) stepCars(dt);
+  if(frameG.visible) frameMat.opacity=.7+.3*Math.sin(now*.004);
   idle+=dt; if(open===null&&view==='building'&&!camBusy&&$('#spin').getAttribute('aria-pressed')==='true'&&idle>3) controls.autoRotate=true;
   controls.update();
   // hover outline follows level
@@ -780,7 +833,7 @@ let loaded=0; function progress(){ loaded++; $('#bar').style.width=Math.min(100,
 camera.position.set(-110,70,150); controls.target.set(0,8,0);
 levels.forEach(L=>setLevelVisual(L,26+L.l*7,1));
 renderUI();
-window.__m={camera,controls,flyTo,openLevel,closeLevel,enterPhoto,exitPhoto,st:()=>({photoOn,framesReady,open,view,night,az:azimuth(),fov:camera.fov,pos:camera.position.toArray()})};
+window.__m={camera,controls,flyTo,openLevel,closeLevel,enterPhoto,exitPhoto,fg:()=>({n:frameG.children.length,vis:frameG.visible,y:frameG.position.y,focusU,open,tiles:open!=null&&levels[open].tiles?levels[open].tiles.map(t=>[t.userData.u,t.material.opacity]):null,cam:camera.position.toArray(),layers:camera.layers.mask}),st:()=>({photoOn,framesReady,open,view,night,az:azimuth(),fov:camera.fov,pos:camera.position.toArray()})};
 requestAnimationFrame(frame);
 const qs=new URLSearchParams(location.search);
 if(qs.has('cam')){ const c=qs.get('cam').split(',').map(Number); $('#loader').classList.add('off'); levels.forEach(L=>setLevelVisual(L,0,1));
